@@ -1,0 +1,66 @@
+{
+  "repo": "pallets/click",
+  "description": "Frozen retrieval-eval set for pallets/click. `relevant` lists the ground-truth source files that answer each question, verified against the repo's src/click layout. Path suffixes so labels survive the src/ prefix.",
+  "questions": [
+    {
+      "id": "options-parsing",
+      "question": "How are command-line options and arguments parsed?",
+      "relevant": ["click/parser.py", "click/core.py"]
+    },
+    {
+      "id": "test-runner",
+      "question": "How does the CliRunner test utility invoke commands in isolation?",
+      "relevant": ["click/testing.py"]
+    },
+    {
+      "id": "terminal-styling",
+      "question": "How is terminal color and text styling applied to output?",
+      "relevant": ["click/termui.py"]
+    },
+    {
+      "id": "decorators",
+      "question": "Where are the @click.command and @click.option decorators defined?",
+      "relevant": ["click/decorators.py"]
+    },
+    {
+      "id": "type-conversion",
+      "question": "How does parameter type conversion work, e.g. INT and Path?",
+      "relevant": ["click/types.py"]
+    },
+    {
+      "id": "shell-completion",
+      "question": "How is shell tab-completion implemented?",
+      "relevant": ["click/shell_completion.py"]
+    },
+    {
+      "id": "progressbar",
+      "question": "How does the progress bar render and update?",
+      "relevant": ["click/_termui_impl.py", "click/termui.py"]
+    },
+    {
+      "id": "help-formatting",
+      "question": "How are usage strings and help text formatted?",
+      "relevant": ["click/formatting.py"]
+    },
+    {
+      "id": "context",
+      "question": "Where is the Context object defined and how is it managed?",
+      "relevant": ["click/core.py", "click/globals.py"]
+    },
+    {
+      "id": "groups",
+      "question": "How does click group subcommands together (Group / MultiCommand)?",
+      "relevant": ["click/core.py"]
+    },
+    {
+      "id": "echo",
+      "question": "How does click write output to the terminal via echo?",
+      "relevant": ["click/utils.py"]
+    },
+    {
+      "id": "exceptions",
+      "question": "How does click handle exceptions, usage errors, and aborts?",
+      "relevant": ["click/exceptions.py"]
+    }
+  ]
+}

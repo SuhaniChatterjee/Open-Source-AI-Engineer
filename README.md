@@ -142,6 +142,44 @@ make db-stamp                # mark a pre-Alembic DB as up-to-date (one-time)
 A test (`tests/test_migrations.py`) fails if the models and migrations drift
 apart, so a new column can't be shipped without its migration.
 
+## Evaluation
+
+Retrieval quality is measured, not assumed. A reproducible harness
+(`apps/api/eval/`) runs a **frozen, hand-labeled question set** for
+`pallets/click` — 12 questions, each mapped to the ground-truth source files
+that answer it — through the real index → retrieve → chat path and reports:
+
+| Metric | What it measures |
+| --- | --- |
+| **Recall@k** | fraction of relevant files retrieved in the top-k |
+| **Hit@k** | share of questions with ≥1 relevant file retrieved |
+| **MRR** | mean reciprocal rank of the first relevant file |
+| **Citation precision@k** | of the files cited, the fraction that are relevant |
+| **Faithfulness** | (LLM-judged) answers make only context-supported claims |
+
+The retrieval metrics are fully deterministic (no LLM), so results are exact
+and reproducible. Run it:
+
+```bash
+cd apps/api
+# reports are labeled with the embedding provider used
+PYTHONPATH=. EMBEDDING_PROVIDER=gemini GEMINI_API_KEY=... python -m eval.run
+PYTHONPATH=. LLM_PROVIDER=gemini EMBEDDING_PROVIDER=gemini GEMINI_API_KEY=... \
+    python -m eval.run --faithfulness   # adds the faithfulness pass
+```
+
+**Baseline (k=8, 165 files / ~1.1k chunks):**
+
+| Embeddings | Recall@8 | Hit@8 | MRR | Citation precision@8 |
+| --- | --- | --- | --- | --- |
+| `mock` (hash bag-of-words — floor) | 0.33 | 0.42 | 0.18 | 0.07 |
+| `gemini` / `openai` (semantic) | _run to populate_ | | | |
+
+The `mock` row is a deliberate no-semantics floor: it validates that the
+harness discriminates (a real embedder should score far higher) and shows that
+weak answers come from weak *retrieval*, not just generation. Production runs
+use a real embedding model — regenerate the table with the command above.
+
 ## Testing
 
 ```bash
