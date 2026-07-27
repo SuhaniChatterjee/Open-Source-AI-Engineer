@@ -158,7 +158,8 @@ that answer it — through the real index → retrieve → chat path and reports
 | **Faithfulness** | (LLM-judged) answers make only context-supported claims |
 
 The retrieval metrics are fully deterministic (no LLM), so results are exact
-and reproducible. Run it:
+and reproducible. Each run also reports **index time** and **median / p95
+retrieval latency** for the configured providers. Run it:
 
 ```bash
 cd apps/api

@@ -25,6 +25,7 @@ import argparse
 import json
 import os
 import shutil
+import statistics
 import tempfile
 import time
 
@@ -117,15 +118,22 @@ def run(repo: str | None, k: int, faithfulness: bool) -> None:
     store = get_vector_store()
 
     print(f"Indexing {repo} with embeddings={embedder.name} ...")
+    t_index = time.perf_counter()
     collection_id, n_files, n_chunks = _index(repo, embedder, store)
-    print(f"  {n_files} files, {n_chunks} chunks\n")
+    index_secs = time.perf_counter() - t_index
+    print(f"  {n_files} files, {n_chunks} chunks in {index_secs:.1f}s\n")
 
     recalls, hits, rrs, precisions, faithfuls = [], [], [], [], []
+    retrieval_ms: list[float] = []
     rows = []
     for q in questions:
         relevant = set(q["relevant"])
+        # Wall-clock for one query's retrieval: embed the question + vector
+        # search. Meaningful only with real providers/vector-store (labeled).
+        t_q = time.perf_counter()
         query_vec = embedder.embed([q["question"]])[0]
         hits_ = store.search(collection_id, query_vec, limit=k)
+        retrieval_ms.append((time.perf_counter() - t_q) * 1000)
         ranked = metrics.dedupe_preserve_order([h.path for h in hits_])
 
         r = metrics.recall_at_k(ranked, relevant, k)
@@ -163,16 +171,24 @@ def run(repo: str | None, k: int, faithfulness: bool) -> None:
     if faithfuls:
         summary["Faithfulness"] = metrics.mean(faithfuls)
 
+    perf = {
+        "index_secs": round(index_secs, 1),
+        "median_retrieval_ms": round(statistics.median(retrieval_ms), 1),
+        "p95_retrieval_ms": round(sorted(retrieval_ms)[int(len(retrieval_ms) * 0.95) - 1], 1),
+    }
+
     print("\n=== Aggregate ===")
     for metric, value in summary.items():
         print(f"  {metric:<24} {value:.3f}")
+    print(f"  {'index time':<24} {perf['index_secs']}s")
+    print(f"  {'median retrieval':<24} {perf['median_retrieval_ms']} ms")
 
     _write_report(repo, k, embedder.name, llm.name if faithfulness else None,
-                  n_files, n_chunks, len(questions), summary)
+                  n_files, n_chunks, len(questions), summary, perf)
     print(f"\nWrote {os.path.join(HERE, 'results.md')}")
 
 
-def _write_report(repo, k, emb_name, llm_name, n_files, n_chunks, n_q, summary) -> None:
+def _write_report(repo, k, emb_name, llm_name, n_files, n_chunks, n_q, summary, perf) -> None:
     lines = [
         "# Retrieval evaluation results",
         "",
@@ -188,6 +204,9 @@ def _write_report(repo, k, emb_name, llm_name, n_files, n_chunks, n_q, summary) 
     ]
     for metric, value in summary.items():
         lines.append(f"| {metric} | {value:.3f} |")
+    lines.append(f"| Index time | {perf['index_secs']}s |")
+    lines.append(f"| Median retrieval latency | {perf['median_retrieval_ms']} ms |")
+    lines.append(f"| p95 retrieval latency | {perf['p95_retrieval_ms']} ms |")
     lines.append("")
     lines.append("_Reproduce: `PYTHONPATH=. python -m eval.run` (see `eval/run.py`)._")
     with open(os.path.join(HERE, "results.md"), "w") as fh:
