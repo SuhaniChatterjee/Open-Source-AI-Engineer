@@ -114,3 +114,48 @@ def test_embeddings_batch_shape_and_dim(monkeypatch):
     assert len(reqs) == 2
     assert reqs[0]["content"]["parts"][0]["text"] == "a"
     assert reqs[0]["model"].startswith("models/")
+
+
+def test_embeddings_pin_output_dimensionality(monkeypatch):
+    """gemini-embedding-001 returns 3072 dims unless we ask for a size — the
+    request must pin it or vectors won't match the Qdrant collection."""
+    sent = _capture(monkeypatch, {"embeddings": [{"values": [0.1] * 768}]})
+    provider = GeminiEmbeddingProvider(api_key="k")
+    provider.embed(["a"])
+    assert sent["json"]["requests"][0]["outputDimensionality"] == provider.dim
+
+
+def test_embeddings_are_l2_normalized(monkeypatch):
+    # Truncated Matryoshka vectors are not unit length; we renormalize.
+    _capture(monkeypatch, {"embeddings": [{"values": [3.0, 4.0]}]})
+    vec = GeminiEmbeddingProvider(api_key="k", dim=2).embed(["a"])[0]
+    assert abs(sum(v * v for v in vec) ** 0.5 - 1.0) < 1e-9
+    assert vec == [0.6, 0.8]
+
+
+def test_custom_dim_is_respected(monkeypatch):
+    sent = _capture(monkeypatch, {"embeddings": [{"values": [0.1] * 1536}]})
+    provider = GeminiEmbeddingProvider(api_key="k", dim=1536)
+    assert len(provider.embed(["a"])[0]) == 1536
+    assert sent["json"]["requests"][0]["outputDimensionality"] == 1536
+
+
+def test_404_gives_actionable_error(monkeypatch):
+    """A retired model name must explain how to list valid ones, not just 404."""
+
+    class _Resp:
+        status_code = 404
+        text = "not found"
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        r = _FakeResponse({}, status=404)
+
+        def boom():
+            raise httpx.HTTPStatusError("404", request=None, response=_Resp())
+
+        r.raise_for_status = boom
+        return r
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    with pytest.raises(GeminiError, match="not available to this API key"):
+        GeminiEmbeddingProvider(api_key="k", model="text-embedding-004").embed(["a"])

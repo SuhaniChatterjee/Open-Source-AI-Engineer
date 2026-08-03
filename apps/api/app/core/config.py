@@ -122,10 +122,18 @@ class Settings(BaseSettings):
     ollama_embedding_model: str = "nomic-embed-text"
 
     # Google Gemini — has a free tier covering both chat and embeddings.
+    # Model names change: list what a key can actually use with
+    #   curl -H "x-goog-api-key: $KEY" \
+    #     "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200"
     gemini_api_key: str | None = None
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
-    gemini_chat_model: str = "gemini-2.0-flash"
-    gemini_embedding_model: str = "text-embedding-004"
+    gemini_chat_model: str = "gemini-2.5-flash"
+    # gemini-embedding-001 replaced the retired text-embedding-004.
+    gemini_embedding_model: str = "gemini-embedding-001"
+    # This model returns 3072 dims by default; it is Matryoshka-trained, so we
+    # request a fixed smaller size to keep vectors (and the Qdrant collection)
+    # compact. Changing this REQUIRES re-indexing every repo.
+    gemini_embedding_dim: int = 768
 
     # --- Indexing ---
     workspace_dir: str = "/tmp/osae-workspaces"

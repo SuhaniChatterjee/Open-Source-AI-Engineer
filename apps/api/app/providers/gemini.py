@@ -21,13 +21,36 @@ class GeminiError(RuntimeError):
     pass
 
 
-class GeminiEmbeddingProvider(EmbeddingProvider):
-    # text-embedding-004 returns 768 dims
-    dim = 768
+def _explain_http_error(exc: httpx.HTTPStatusError, model: str) -> GeminiError:
+    """Turn an opaque 4xx into something the user can act on."""
+    status = exc.response.status_code if exc.response is not None else "?"
+    if status == 404:
+        return GeminiError(
+            f"Gemini model '{model}' is not available to this API key (404). "
+            "Model names change — list the ones your key can use with:  "
+            'curl -H "x-goog-api-key: $KEY" '
+            '"https://generativelanguage.googleapis.com/v1beta/models?pageSize=200"'
+        )
+    if status in (401, 403):
+        return GeminiError(f"Gemini rejected the API key ({status}). Check the key in Settings.")
+    if status == 429:
+        return GeminiError("Gemini rate limit hit (429). Wait a moment and retry.")
+    body = exc.response.text[:200] if exc.response is not None else ""
+    return GeminiError(f"Gemini request failed ({status}): {body}")
 
-    def __init__(self, api_key: str, model: str | None = None):
+
+def _l2_normalize(vec: list[float]) -> list[float]:
+    norm = sum(v * v for v in vec) ** 0.5
+    return [v / norm for v in vec] if norm else vec
+
+
+class GeminiEmbeddingProvider(EmbeddingProvider):
+    def __init__(self, api_key: str, model: str | None = None, dim: int | None = None):
         self.api_key = api_key
         self.model = model or settings.gemini_embedding_model
+        # gemini-embedding-001 defaults to 3072 dims; we pin the size so the
+        # vectors always match the collection we created.
+        self.dim = dim or settings.gemini_embedding_dim
 
     @property
     def name(self) -> str:
@@ -42,14 +65,22 @@ class GeminiEmbeddingProvider(EmbeddingProvider):
                     {
                         "model": f"models/{self.model}",
                         "content": {"parts": [{"text": t}]},
+                        "outputDimensionality": self.dim,
                     }
                     for t in texts
                 ]
             },
             timeout=90,
         )
-        resp.raise_for_status()
-        return [e["values"] for e in resp.json()["embeddings"]]
+        try:
+            resp.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            raise _explain_http_error(exc, self.model) from exc
+
+        vectors = [e["values"] for e in resp.json()["embeddings"]]
+        # Truncated Matryoshka embeddings are no longer unit-length; renormalize
+        # so magnitudes stay comparable across batches.
+        return [_l2_normalize(v) for v in vectors]
 
 
 class GeminiLLMProvider(LLMProvider):
@@ -85,7 +116,10 @@ class GeminiLLMProvider(LLMProvider):
             json=payload,
             timeout=120,
         )
-        resp.raise_for_status()
+        try:
+            resp.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            raise _explain_http_error(exc, self.model) from exc
         data = resp.json()
 
         candidates = data.get("candidates") or []
