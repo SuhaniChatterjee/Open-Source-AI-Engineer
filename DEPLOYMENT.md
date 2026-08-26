@@ -8,8 +8,9 @@ Frontend on **Vercel**, API + worker + Postgres + Redis on **Render**, vectors o
 
 | | |
 |---|---|
-| **API + Postgres** (free, no card) | [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/SuhaniChatterjee/Open-Source-AI-Engineer) — reads [`render.yaml`](render.yaml) and creates everything; you fill in the secrets it prompts for. |
+| **API** (free, no card) | [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/SuhaniChatterjee/Open-Source-AI-Engineer) — reads [`render.yaml`](render.yaml) and creates everything; you fill in the secrets it prompts for. |
 | **Frontend** | [Import on Vercel →](https://vercel.com/new) — pick this repo, set **Root Directory = `apps/web`**. |
+| **Database** | [Neon free Postgres →](https://neon.tech) (does not expire) |
 | **Vectors** | [Qdrant Cloud free cluster →](https://cloud.qdrant.io) |
 | **OAuth App** | [Create on GitHub →](https://github.com/settings/developers) |
 
