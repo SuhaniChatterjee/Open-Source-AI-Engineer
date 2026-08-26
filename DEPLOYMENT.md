@@ -93,9 +93,34 @@ Vercel auto-deploys on every push to `main` and builds a preview per PR.
 - To scale onto a real Celery worker later (paid), uncomment the worker + Redis
   block at the bottom of [`render.yaml`](render.yaml) and set `TASK_BACKEND=celery`.
 - The free web service **sleeps after inactivity**; the first request takes ~50s.
-- Free Postgres expires after 90 days — back up or upgrade before then.
+- **Render's free Postgres expires ~30 days after creation**, then shows
+  "Suspended by Render". The API cannot boot without it (migrations run on
+  startup), so the whole service fails with `Exited with status 3`. For a
+  database that does **not** expire, use a free external Postgres — see
+  [Durable free Postgres](#durable-free-postgres) below.
 
 ---
+
+## Durable free Postgres
+
+Render's free database is time-limited. Two free alternatives with no expiry:
+
+| Provider | Notes |
+| --- | --- |
+| **[Neon](https://neon.tech)** (recommended) | Serverless Postgres, generous free tier, no expiry |
+| **[Supabase](https://supabase.com)** | Free Postgres; pauses after ~1 week idle but resumes |
+
+Steps:
+
+1. Create a free project and copy its **connection string**.
+2. Render → `osae-api` → **Environment** → set `DATABASE_URL` to it.
+3. Save. Render redeploys and migrations recreate the schema automatically.
+
+The app normalizes `postgres://` and `postgresql://` URLs to the
+`postgresql+psycopg://` driver form, so paste whichever the provider gives you.
+
+> Recreating the database starts you from an empty schema: sign in again and
+> re-index your repos. No data migration is needed — indexes are derived data.
 
 ## 4. Vectors → Qdrant Cloud
 
@@ -159,6 +184,7 @@ every API call, and login appears to do nothing.
 | Symptom | Cause |
 |---|---|
 | API exits on boot with "Refusing to start" | Working as designed — the log lists each missing/unsafe value. |
+| API `Exited with status 3`, site hangs on "Loading…" | Startup lifespan failed. Either the security gate (see above) **or the database is unreachable** — check whether `osae-postgres` says "Suspended by Render" (free DBs expire ~30 days). Fix: point `DATABASE_URL` at a [durable free Postgres](#durable-free-postgres). |
 | Login redirects then lands signed-out | `SESSION_COOKIE_SAMESITE` isn't `none`, or `CORS_ORIGINS` ≠ your Vercel origin. |
 | `redirect_uri_mismatch` | OAuth callback URL ≠ `<FRONTEND_URL>/auth/callback`. |
 | CORS errors in console | `CORS_ORIGINS` missing your exact Vercel origin (scheme + host, no trailing slash). |
