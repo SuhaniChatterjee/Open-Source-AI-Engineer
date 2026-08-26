@@ -68,13 +68,17 @@ Vercel auto-deploys on every push to `main` and builds a preview per PR.
 
 ## 3. Backend → Render (Blueprint)
 
+0. **First create a free Postgres** — see [Durable free Postgres](#durable-free-postgres).
+   The blueprint intentionally does *not* create one, because Render's free
+   database expires after ~30 days and takes the API down with it.
 1. <https://dashboard.render.com/blueprints> → **New Blueprint Instance** → pick this repo.
-   Render reads [`render.yaml`](render.yaml) and creates **osae-api** (web) and
-   **osae-postgres** — both free, **no card required**.
+   Render reads [`render.yaml`](render.yaml) and creates **osae-api** (web),
+   free, **no card required**.
 2. Fill in the secrets it prompts for (everything marked `sync: false`):
 
 | Key | Value |
 |---|---|
+| `DATABASE_URL` | your Neon/Supabase connection string |
 | `ENCRYPTION_KEY` | the Fernet key from step 0 |
 | `FRONTEND_URL` | `https://<your-app>.vercel.app` |
 | `CORS_ORIGINS` | `https://<your-app>.vercel.app` |

@@ -34,10 +34,16 @@ services:
         value: "true"
       - key: SESSION_COOKIE_SAMESITE
         value: none # frontend (Vercel) and API (Render) are cross-site
+      # Set this in the Render dashboard to an EXTERNAL Postgres connection
+      # string (Neon / Supabase — both free and non-expiring).
+      #
+      # It is deliberately NOT bound to a Render database: Render's free
+      # Postgres expires after ~30 days and is then "Suspended by Render",
+      # which kills the API on boot (migrations run at startup). A portfolio
+      # link that dies every month is worse than one extra signup step.
+      # postgres:// and postgresql:// are both normalized by the app.
       - key: DATABASE_URL
-        fromDatabase:
-          name: osae-postgres
-          property: connectionString
+        sync: false
       # Jobs run in the web process — no Redis/worker needed on the free tier.
       - key: TASK_BACKEND
         value: inline
@@ -69,11 +75,6 @@ services:
       - key: GITHUB_APP_PRIVATE_KEY
         sync: false
 
-databases:
-  - name: osae-postgres
-    plan: free
-    region: frankfurt
-    postgresMajorVersion: "16"
 # ---------------------------------------------------------------------------
 # Adding the Celery worker (paid — requires a card on Render)
 #
