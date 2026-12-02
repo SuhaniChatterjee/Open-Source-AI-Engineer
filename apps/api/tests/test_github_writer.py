@@ -47,7 +47,7 @@ def test_push_branch_creates_branch_with_change(tmp_path, monkeypatch):
         clone_url=bare_url,
         token=None,
         default_branch=default_branch,
-        branch="osae/issue-1-abc",
+        branch="reposcout/issue-1-abc",
         changes=changes,
         commit_message="docs: update",
         author=Actor("Suhani", "s@e.c"),
@@ -55,9 +55,9 @@ def test_push_branch_creates_branch_with_change(tmp_path, monkeypatch):
     )
 
     bare = Repo(bare_url)
-    assert "osae/issue-1-abc" in bare.heads
+    assert "reposcout/issue-1-abc" in bare.heads
     # The pushed branch contains the new file with our content.
-    blob = (bare.heads["osae/issue-1-abc"].commit.tree / "docs" / "new.md")
+    blob = (bare.heads["reposcout/issue-1-abc"].commit.tree / "docs" / "new.md")
     assert "changed" in blob.data_stream.read().decode()
 
 
@@ -92,4 +92,4 @@ def test_branch_name_deterministic():
     class _T:
         id = "abcdef1234567890"
 
-    assert github_writer.branch_name_for(_T(), _I()) == "osae/issue-42-abcdef12"
+    assert github_writer.branch_name_for(_T(), _I()) == "reposcout/issue-42-abcdef12"

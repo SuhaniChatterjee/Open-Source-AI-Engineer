@@ -16,7 +16,7 @@ from app.providers.base import ChatMessage
 from app.providers.registry import resolve_embedding_provider, resolve_llm_provider
 from app.services.vectorstore import SearchHit, get_vector_store
 
-_SYSTEM_PROMPT = """You are OpenSource AI Engineer, an expert guide to a specific \
+_SYSTEM_PROMPT = """You are RepoScout, an expert guide to a specific \
 GitHub repository. Answer the user's question using ONLY the CONTEXT below, which \
 contains excerpts retrieved from the repository.
 

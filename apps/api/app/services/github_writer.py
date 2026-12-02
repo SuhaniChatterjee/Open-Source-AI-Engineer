@@ -101,7 +101,7 @@ def resolve_publish_token(db, user: User | None, account_login: str) -> str | No
 
 
 def branch_name_for(task: ContributionTask, issue: Issue) -> str:
-    return f"osae/issue-{issue.github_number}-{task.id[:8]}"
+    return f"reposcout/issue-{issue.github_number}-{task.id[:8]}"
 
 
 def _split_owner_repo(full_name: str) -> tuple[str, str]:
