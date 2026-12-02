@@ -4,8 +4,8 @@ import { AuthProvider } from "@/lib/auth";
 import { UserMenu } from "@/components/UserMenu";
 
 export const metadata: Metadata = {
-  title: "OpenSource AI Engineer",
-  description: "Understand any GitHub repository in minutes.",
+  title: "RepoScout",
+  description: "Understand any GitHub repository in minutes, with cited answers, and draft human-approved contributions.",
 };
 
 export default function RootLayout({
@@ -23,10 +23,9 @@ export default function RootLayout({
                 <a href="/" className="flex items-center gap-2">
                   <span className="inline-block h-6 w-6 rounded bg-gradient-to-br from-accent to-accent2" />
                   <span className="font-semibold tracking-tight">
-                    OpenSource AI Engineer
+                    RepoScout
                   </span>
                 </a>
-                <span className="badge bg-panel2 text-muted ml-1">MVP</span>
                 <div className="ml-auto">
                   <UserMenu />
                 </div>

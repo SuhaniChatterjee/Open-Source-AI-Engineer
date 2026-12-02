@@ -204,7 +204,7 @@ def derive_knowledge(hits: list[SearchHit]) -> list[str]:
 
 # --- analysis orchestration ----------------------------------------------------
 
-_STRATEGY_PROMPT = """You are OpenSource AI Engineer. A developer wants to solve a \
+_STRATEGY_PROMPT = """You are RepoScout. A developer wants to solve a \
 GitHub issue in a repository you have indexed. Using ONLY the retrieved code \
 excerpts below, write a concise implementation strategy (4-8 numbered steps): \
 where to start reading, which files to change, how to test.

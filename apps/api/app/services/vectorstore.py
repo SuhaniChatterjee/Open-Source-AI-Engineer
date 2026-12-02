@@ -6,6 +6,7 @@ repo can be re-indexed or deleted independently.
 from __future__ import annotations
 
 import logging
+import time
 import uuid
 from dataclasses import dataclass
 
@@ -38,7 +39,9 @@ class VectorStore:
             client = QdrantClient(
                 url=settings.qdrant_url,
                 api_key=settings.qdrant_api_key,  # Qdrant Cloud requires this
-                timeout=5,
+                # A batch upsert carries vectors *and* chunk text (~1 MB), so a
+                # 5 s timeout failed whole indexing jobs on a slow link.
+                timeout=settings.qdrant_timeout_s,
             )
             client.get_collections()  # connectivity probe
             return client, "qdrant-server"
@@ -81,12 +84,23 @@ class VectorStore:
     def upsert(self, repo_id: str, vectors: list[list[float]], payloads: list[dict]) -> None:
         name = self._collection(repo_id)
         points = [
-            qm.PointStruct(id=str(uuid.uuid4()), vector=vec, payload=payload)
+            qm.PointStruct(id=_point_id(repo_id, payload), vector=vec, payload=payload)
             for vec, payload in zip(vectors, payloads)
         ]
-        # Batch to keep request sizes sane on large repos.
-        for i in range(0, len(points), 256):
-            self.client.upsert(collection_name=name, points=points[i : i + 256])
+        # Batch to keep request sizes sane, and retry transient failures: ids
+        # are deterministic, so a retried batch overwrites instead of
+        # duplicating points.
+        for i in range(0, len(points), 64):
+            batch = points[i : i + 64]
+            for attempt in range(3):
+                try:
+                    self.client.upsert(collection_name=name, points=batch)
+                    break
+                except Exception as exc:  # noqa: BLE001 - qdrant-client wraps transport errors
+                    if attempt == 2:
+                        raise
+                    logger.info("Qdrant upsert failed (%s); retrying.", type(exc).__name__)
+                    time.sleep(2 * (attempt + 1))
 
     def search(self, repo_id: str, query_vector: list[float], limit: int = 8) -> list[SearchHit]:
         name = self._collection(repo_id)
@@ -117,6 +131,13 @@ class VectorStore:
 
 
 _store: VectorStore | None = None
+
+
+def _point_id(repo_id: str, payload: dict) -> str:
+    """Stable id per (repo, file, line range): re-indexing or retrying an
+    upsert overwrites a chunk rather than storing a duplicate of it."""
+    key = f"{repo_id}:{payload.get('path')}:{payload.get('start_line')}:{payload.get('end_line')}"
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, key))
 
 
 def get_vector_store() -> VectorStore:

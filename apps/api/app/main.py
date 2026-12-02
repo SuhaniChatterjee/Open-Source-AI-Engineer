@@ -1,4 +1,4 @@
-"""FastAPI application entry point for the OpenSource AI Engineer API."""
+"""FastAPI application entry point for the RepoScout API."""
 from __future__ import annotations
 
 import logging

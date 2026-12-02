@@ -90,10 +90,8 @@ def _run(db: Session, repo_id: str, job_id: str) -> None:
     repo.languages = json.dumps(languages)
     repo.readme_summary = _readme_summary(local_path)
 
-    # 3. Chunk
-    all_chunks: list[parser.Chunk] = []
-    for rel, text in sources.items():
-        all_chunks.extend(parser.chunk_file(rel, text))
+    # 3. Chunk (tests/examples skipped, source before docs, capped)
+    all_chunks = select_chunks_to_index(sources)
 
     # 4. Embed + upsert (using the repo owner's configured provider)
     _set(db, repo, job, stage="embedding", progress=55)
@@ -137,6 +135,36 @@ def _run(db: Session, repo_id: str, job_id: str) -> None:
     logger.info(
         "Indexed %s: %d files, %d chunks", repo.full_name, len(rel_files), len(all_chunks)
     )
+
+
+_DOC_EXTENSIONS = {".md", ".mdx", ".rst", ".txt"}
+
+
+def _skipped(rel_path: str) -> bool:
+    skip = {d.lower() for d in settings.index_skip_dirs}
+    parts = [p.lower() for p in rel_path.replace("\\", "/").split("/")[:-1]]
+    return any(p in skip for p in parts)
+
+
+def select_chunks_to_index(sources: dict[str, str]) -> list[parser.Chunk]:
+    """Chunks worth embedding: skip test/example folders, then keep source
+    code ahead of documentation if the per-repo cap applies."""
+    code: list[parser.Chunk] = []
+    docs: list[parser.Chunk] = []
+    skipped = 0
+    for rel, text in sources.items():
+        chunks = parser.chunk_file(rel, text)
+        if _skipped(rel):
+            skipped += len(chunks)
+            continue
+        is_doc = os.path.splitext(rel)[1].lower() in _DOC_EXTENSIONS
+        (docs if is_doc else code).extend(chunks)
+    selected = (code + docs)[: max(0, settings.max_index_chunks)]
+    logger.info(
+        "Indexing %d chunks (%d code, %d docs; %d in skipped folders; cap %d)",
+        len(selected), len(code), len(docs), skipped, settings.max_index_chunks,
+    )
+    return selected
 
 
 def _collect_files(root: str) -> tuple[list[str], dict[str, str], dict[str, int]]:

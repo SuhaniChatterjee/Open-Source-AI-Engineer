@@ -51,3 +51,20 @@ def test_mock_llm_grounds_in_context():
         ]
     )
     assert "auth.py" in out
+
+
+def test_tests_and_examples_are_not_embedded_and_source_comes_first(monkeypatch):
+    from app.services import indexing_service as svc
+
+    monkeypatch.setattr(svc.settings, "max_index_chunks", 3)
+    sources = {
+        "README.md": "# Project\n\nIntro text.\n",
+        "src/app/core.py": "def a():\n    return 1\n\ndef b():\n    return 2\n",
+        "src/app/util.py": "def c():\n    return 3\n",
+        "tests/test_core.py": "def test_a():\n    assert True\n",
+        "examples/demo.py": "def demo():\n    pass\n",
+    }
+    paths = [c.path for c in svc.select_chunks_to_index(sources)]
+    assert len(paths) == 3
+    assert all(p.startswith("src/") for p in paths)          # docs dropped by the cap first
+    assert not any(p.startswith(("tests/", "examples/")) for p in paths)

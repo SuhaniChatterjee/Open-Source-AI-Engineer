@@ -57,6 +57,10 @@ _DEF_NODES = {
     "typescript": {
         "function_declaration",
         "class_declaration",
+        "abstract_class_declaration",
+        "interface_declaration",
+        "type_alias_declaration",
+        "enum_declaration",
         "method_definition",
         "lexical_declaration",
         "export_statement",
@@ -64,6 +68,10 @@ _DEF_NODES = {
     "tsx": {
         "function_declaration",
         "class_declaration",
+        "abstract_class_declaration",
+        "interface_declaration",
+        "type_alias_declaration",
+        "enum_declaration",
         "method_definition",
         "lexical_declaration",
         "export_statement",
@@ -82,13 +90,52 @@ def chunk_file(rel_path: str, source: str) -> list[Chunk]:
     return _chunk_by_lines(rel_path, source)
 
 
+def _declaration(node):
+    """The node that actually declares something.
+
+    TypeScript wraps exported definitions (``export class Api {}``) in an
+    ``export_statement`` whose own children are just ``export`` plus the real
+    declaration, so names and kinds must be read from the inner node.
+    """
+    if node.type == "export_statement":
+        inner = node.child_by_field_name("declaration")
+        if inner is None:
+            inner = next((c for c in node.named_children if c.type != "comment"), None)
+        if inner is not None:
+            return inner
+    return node
+
+
 def _node_name(node, source_bytes: bytes) -> str:
+    node = _declaration(node)
+    named = node.child_by_field_name("name")
+    if named is not None:
+        return source_bytes[named.start_byte : named.end_byte].decode("utf-8", "replace")
+    # const handler = () => ...  ->  lexical_declaration > variable_declarator > name
+    if node.type in ("lexical_declaration", "variable_declaration"):
+        for child in node.named_children:
+            if child.type == "variable_declarator":
+                return _node_name(child, source_bytes)
     for child in node.children:
         if child.type in ("identifier", "type_identifier", "property_identifier"):
             return source_bytes[child.start_byte : child.end_byte].decode(
                 "utf-8", "replace"
             )
     return "<anonymous>"
+
+
+_KIND_LABELS = {
+    "lexical_declaration": "variable",
+    "variable_declaration": "variable",
+    "type_alias_declaration": "type",
+    "abstract_class_declaration": "class",
+}
+
+
+def _node_kind(node) -> str:
+    """'class', 'function', 'method', 'interface', 'variable'... for citations."""
+    node_type = _declaration(node).type
+    return _KIND_LABELS.get(node_type, node_type.split("_")[0])
 
 
 def _chunk_with_treesitter(rel_path: str, source: str, lang: str) -> list[Chunk]:
@@ -112,7 +159,7 @@ def _chunk_with_treesitter(rel_path: str, source: str, lang: str) -> list[Chunk]
                         path=rel_path,
                         start_line=node.start_point[0] + 1,
                         end_line=node.end_point[0] + 1,
-                        kind=node.type.split("_")[0],
+                        kind=_node_kind(node),
                         name=_node_name(node, source_bytes),
                         text=text[:4000],
                     )

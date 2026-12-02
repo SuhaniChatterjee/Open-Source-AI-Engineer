@@ -1,37 +1,46 @@
-# OpenSource AI Engineer
+# RepoScout
 
-An AI platform that acts as a software engineer specializing in open-source
-development: **understand any GitHub repository in minutes**, discover
-meaningful contribution opportunities, and prepare high-quality pull requests —
-always under explicit human approval.
+**Live:** [open-source-ai-engineer.vercel.app](https://open-source-ai-engineer.vercel.app)
 
-> **Status:** MVP vertical slice. The v1 wedge — index a repo → explore its
-> architecture → chat with cited answers — is **built and working end-to-end**.
-> Discovery, PR generation, and autonomous mode are documented and phased
-> (see [`docs/`](docs/)).
+An agentic platform for understanding and contributing to GitHub repositories:
+index any repo, ask questions and get answers **cited to exact files and
+lines**, then let an agent draft a pull request for an issue, **gated by a
+confidence score and explicit human approval**.
 
 ---
 
-## What works today
+## What it does
 
-- **Index any public GitHub repo**: shallow clone → Tree-sitter structure-aware
-  chunking (Python/TS/JS, with a robust line-based fallback) → embeddings →
-  vector store.
-- **Architecture map**: a "mental model" of the repo — core modules, detected
-  architectural layers, entry points ("start here"), and language mix.
-- **Repository chat (RAG)**: ask natural-language questions and get answers
-  **grounded in the code with file:line citations**.
-- **Bring-your-own AI provider**: Gemini (free tier — chat + embeddings) ·
-  OpenAI · Ollama (local) · mock (offline, zero-config). The platform pays for
-  **no** inference. Chosen per-user in Settings; keys are encrypted at rest.
-  > The **mock** provider is a fallback that *lists matching files rather than
-  > explaining them* — connect Gemini or OpenAI for real synthesized answers.
-- **Zero-config local run**: falls back to SQLite + an embedded on-disk Qdrant
-  (persists across restarts) + offline mock providers, so the whole flow runs
-  with no Docker and no API keys.
-- **Persistent vectors**: uses a Qdrant server when reachable (prod, shared
-  across processes), otherwise an embedded on-disk store at `qdrant_path`
-  (survives restarts), and only an ephemeral in-memory store as a last resort.
+- **Structure-aware indexing.** Shallow clone, then **Tree-sitter** parses
+  Python, TypeScript and TSX at function/class boundaries (exported
+  declarations, interfaces, types and enums included), with a line-window
+  fallback. Every chunk keeps its file path and line range. Test and example
+  folders are skipped and each repo is capped at 900 chunks, source before docs.
+- **Persistent vector search.** Chunks are embedded and stored in **Qdrant**
+  (Qdrant Cloud in production), so indexes survive restarts and redeploys.
+  Point ids are deterministic, so re-indexing overwrites instead of duplicating.
+- **Repository chat (RAG).** Answers are grounded in retrieved code and return
+  `file:start-end` citations.
+- **Architecture map.** Core modules, layers, entry points and language mix.
+- **Contribution agent.** Syncs a repo's open issues, analyses each one
+  (complexity, suitability, strategy), and drafts a fix as unified diffs:
+  - **Confidence gate:** a score from complexity, file count and category.
+    Below 50% the agent returns *guidance* instead of a draft.
+  - **Human approval gates:** a draft must be **approved** in review, then
+    published with an explicit **confirm**, and even then it opens a **draft**
+    PR. Each gate is enforced server-side.
+- **Bring-your-own provider.** Gemini (free tier), OpenAI, Ollama or an
+  offline mock, chosen per user; keys are encrypted at rest. New users start on
+  the server's configured provider.
+
+### Running on free tiers
+
+| Limit | How RepoScout handles it |
+|---|---|
+| Gemini embeddings: 30k tokens/min, 100 items/min, **1,000 items/day** | Token- and item-aware batching, a rolling one-minute budget, `retryDelay`-aware retries, network-error retries, a clear fail-fast message on the daily cap, and skipping tests/examples (e.g. `pallets/click`: 1,206 → 448 chunks) |
+| Gemini chat models get retired (404) or overloaded (503/429) | `GEMINI_CHAT_MODEL=auto` lists the key's models, probes them, prefers Flash-Lite, and falls back across models |
+| Qdrant Cloud suspends idle free clusters, then deletes them | `/health` does a real round-trip to Postgres and Qdrant; `.github/workflows/keep-alive.yml` calls it every two days |
+| Render free Postgres expires | Production uses Neon (does not expire) |
 
 ## Architecture
 
@@ -39,7 +48,7 @@ always under explicit human approval.
 apps/
   api/            FastAPI backend (Python)
     app/
-      providers/  LLM + embedding abstraction (mock | openai | ollama)
+      providers/  LLM + embedding abstraction (gemini | openai | ollama | mock)
       indexing/   cloner, Tree-sitter parser/chunker, architecture mapper
       services/   indexing pipeline, RAG chat, vector store
       api/routes/ health, repositories, chat
@@ -187,7 +196,15 @@ use a real embedding model — regenerate the table with the command above.
 cd apps/api && source .venv/bin/activate && PYTHONPATH=. pytest -q
 ```
 
-## API surface (MVP)
+**105 tests** cover Tree-sitter chunking (Python/TS/TSX names and line
+ranges), the indexing pipeline, vector store persistence, Gemini request
+shaping, model selection and quota handling, the contribution agent's
+confidence and approval gates, the GitHub writer, issue intelligence, startup
+security checks, `/health`, and a migration-drift test that fails if models
+and Alembic migrations diverge. CI runs them on every push and pull request,
+plus the frontend's TypeScript check and production build.
+
+## API surface (core)
 
 | Method | Path | Purpose |
 |--------|------|---------|
@@ -202,17 +219,13 @@ cd apps/api && source .venv/bin/activate && PYTHONPATH=. pytest -q
 
 Interactive docs at `http://localhost:8000/docs`.
 
-## Roadmap (phased)
+## Roadmap
 
-The MVP is the **understanding layer**. Contribution features are deliberately
-sequenced behind it — see [`docs/Development-Roadmap.md`](docs/Development-Roadmap.md):
-
-1. **v1 (this):** Repository Intelligence + Chat + Architecture Map.
-2. **v2:** Issue Intelligence + single approved PRs for *safe* categories
-   (docs/typos/tests), confidence-gated, full human-approval workflow.
-3. **v3+:** Discovery engine, Autonomous mode (drafts only), Personalization.
-
-Human approval before any write to GitHub is **mandatory in every phase**.
+Built: repository intelligence, cited chat, architecture map, issue
+intelligence, and confidence-gated PR drafting with human approval.
+Next, see [`docs/Development-Roadmap.md`](docs/Development-Roadmap.md):
+discovery across repositories, and an autonomous mode that still only
+produces drafts. Human approval before any write to GitHub stays mandatory.
 
 ## Documentation
 

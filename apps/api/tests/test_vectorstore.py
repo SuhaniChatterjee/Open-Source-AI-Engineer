@@ -39,3 +39,12 @@ def test_memory_fallback_when_path_disabled(monkeypatch):
     store = VectorStore()
     assert store.mode == "memory"
     store.close()
+
+
+def test_point_ids_are_stable_so_reindexing_does_not_duplicate():
+    from app.services.vectorstore import _point_id
+
+    a = {"path": "src/x.py", "start_line": 1, "end_line": 9}
+    assert _point_id("repo-1", a) == _point_id("repo-1", dict(a))
+    assert _point_id("repo-1", a) != _point_id("repo-2", a)
+    assert _point_id("repo-1", a) != _point_id("repo-1", {**a, "start_line": 2})
