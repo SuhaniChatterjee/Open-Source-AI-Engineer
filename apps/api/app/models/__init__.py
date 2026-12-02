@@ -10,6 +10,7 @@ from __future__ import annotations
 from sqlalchemy import ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.config import settings
 from app.db.base import Base
 
 
@@ -23,8 +24,16 @@ class User(Base):
     email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     avatar_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
     # Which provider this user wants for chat/embeddings: mock | openai | ollama
-    llm_provider: Mapped[str] = mapped_column(String(32), default="mock")
-    embedding_provider: Mapped[str] = mapped_column(String(32), default="mock")
+    # New users start on the server's configured providers (e.g. Gemini on the
+    # deployed demo) rather than the offline mock, so someone signing in for the
+    # first time gets real answers without visiting Settings. They can still
+    # switch to their own provider/key there.
+    llm_provider: Mapped[str] = mapped_column(
+        String(32), default=lambda: settings.llm_provider.lower()
+    )
+    embedding_provider: Mapped[str] = mapped_column(
+        String(32), default=lambda: settings.embedding_provider.lower()
+    )
 
     repositories: Mapped[list["Repository"]] = relationship(
         back_populates="owner", cascade="all, delete-orphan"

@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     )
 
     # --- App ---
-    app_name: str = "OpenSource AI Engineer API"
+    app_name: str = "RepoScout API"
     environment: str = "development"
     api_v1_prefix: str = "/api/v1"
     # Comma-separated origins, e.g. "https://app.vercel.app,https://www.x.com".
@@ -104,6 +104,7 @@ class Settings(BaseSettings):
     # the embedded fallback.
     qdrant_url: str = "http://localhost:6333"
     qdrant_api_key: str | None = None  # required by Qdrant Cloud
+    qdrant_timeout_s: int = 60
     qdrant_path: str = "qdrant_data"
     qdrant_collection_prefix: str = "osae_repo_"
 
@@ -127,7 +128,21 @@ class Settings(BaseSettings):
     #     "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200"
     gemini_api_key: str | None = None
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
-    gemini_chat_model: str = "gemini-2.5-flash"
+    # "auto": list the key's models, probe, and use the first Flash model that
+    # actually answers (Flash-Lite first: on the free tier it is the one that
+    # reliably serves). Set an explicit id to pin a model.
+    gemini_chat_model: str = "auto"
+    gemini_prefer_lite: bool = True
+    gemini_max_probes: int = 12
+    gemini_probe_timeout_s: float = 12.0
+    gemini_request_timeout_s: float = 60.0
+    gemini_max_attempts: int = 3
+    # Embeddings: free tier allows 30k tokens/minute. Stay under it.
+    gemini_embed_tokens_per_minute: int = 27000
+    gemini_embed_tokens_per_request: int = 20000
+    gemini_embed_max_chars: int = 3000   # embed the head of very long chunks
+    gemini_embed_max_retries: int = 8
+    gemini_embed_items_per_minute: int = 95  # free tier: 100 embeddings/minute
     # gemini-embedding-001 replaced the retired text-embedding-004.
     gemini_embedding_model: str = "gemini-embedding-001"
     # This model returns 3072 dims by default; it is Matryoshka-trained, so we
@@ -138,6 +153,18 @@ class Settings(BaseSettings):
     # --- Indexing ---
     workspace_dir: str = "/tmp/osae-workspaces"
     max_repo_files: int = 4000  # v1 caps repo size; large repos are a later phase
+    # Folders whose files are not embedded. Questions are about how the code
+    # works; test suites are often most of a repo (688 of 1,206 chunks in
+    # pallets/click) and would crowd out the source in retrieval and exhaust
+    # free-tier embedding quotas (Gemini: 1,000 embeddings/day). They still
+    # count toward the architecture map. Set to [] to embed everything.
+    index_skip_dirs: list[str] = [
+        "tests", "test", "__tests__", "testing", "spec", "specs",
+        "examples", "example", "benchmarks", "benchmark", "fixtures",
+    ]
+    # Upper bound on chunks embedded per repository; source code is kept
+    # before documentation when the cap applies.
+    max_index_chunks: int = 900
     max_file_bytes: int = 400_000
     supported_extensions: list[str] = [
         ".py",
